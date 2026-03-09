@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+  <meta charset="UTF-8">
+  <title>浏览器指纹采集演示</title>
+  <script src="https://cdn.jsdelivr.net/npm/@fingerprintjs/fingerprintjs@4/dist/fp.min.js"></script>
+</head>
+<body>
+  <h1>浏览器指纹采集 & 无痕上报 测试靶机</h1>
+  <p>页面加载后会自动采集指纹，3秒后或关闭页面时上报到 /collect</p>
+  <p>请按 F12 打开开发者工具 → Console / Network 查看过程</p>
+
+  <script>
+    async function collectAndSend() {
+      try {
+        const fp = await FingerprintJS.load();
+        const result = await fp.get();
+        const visitorId = result.visitorId;
+
+        const data = {
+          visitorId,
+          time: new Date().toISOString(),
+          ua: navigator.userAgent,
+          screen: `${screen.width}x${screen.height}`,
+          tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          cores: navigator.hardwareConcurrency || '未知'
+        };
+
+        console.log('采集到的指纹数据：', data);
+
+        const payload = JSON.stringify(data);
+
+        // 无痕上报
+        if (navigator.sendBeacon) {
+          navigator.sendBeacon('/collect', payload);
+          console.log('已使用 sendBeacon 上报');
+        } else {
+          fetch('/collect', {
+            method: 'POST',
+            body: payload,
+            keepalive: true
+          }).catch(err => console.error('上报失败', err));
+        }
+      } catch (err) {
+        console.error('采集失败', err);
+      }
+    }
+
+    // 立即执行一次
+    collectAndSend();
+
+    // 页面关闭/卸载时再执行一次（最可靠）
+    window.addEventListener('pagehide', collectAndSend, { capture: true });
+  </script>
+</body>
+</html>
